@@ -1,0 +1,155 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Determine next version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --tags --force
+          latest="$(git tag -l 'v2.*' --sort=-v:refname | head -n1 || true)"
+          if [ -z "$latest" ]; then
+            version="2.0.0"
+            previous=""
+          else
+            minor="$(printf '%s' "$latest" | sed -E 's/^v2\.([0-9]+)\..*/\1/')"
+            if ! [[ "$minor" =~ ^[0-9]+$ ]]; then
+              echo "无法解析版本号: $latest" >&2
+              exit 1
+            fi
+            version="2.$((minor + 1)).0"
+            previous="$latest"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "本次发布版本: V$version (previous=${previous:-none})"
+
+      - name: Build backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          for arch in amd64 arm64; do
+            echo "Building linux/$arch"
+            (cd backend && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+              go build -trimpath -ldflags="-s -w" \
+              -o "../release/mc-server-linux-$arch" ./cmd/server)
+            (cd backend && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" \
+              go build -trimpath -ldflags="-s -w" \
+              -o "../release/mc-migrate-linux-$arch" ./cmd/migrate)
+          done
+
+      - name: Package release assets
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            pkg="release/monticlass-${VERSION}-linux-${arch}"
+            mkdir -p "$pkg/frontend" "$pkg/docs"
+            cp "release/mc-server-linux-${arch}" "$pkg/mc-server"
+            cp "release/mc-migrate-linux-${arch}" "$pkg/mc-migrate"
+            cp -r frontend/dist/. "$pkg/frontend/"
+            cp -r docs/. "$pkg/docs/"
+            cp README.md CHANGELOG.md LICENSE "$pkg/"
+            cp backend/.env.example "$pkg/.env.example"
+            chmod +x "$pkg/mc-server" "$pkg/mc-migrate"
+            tar -C release -czf "release/monticlass-${VERSION}-linux-${arch}.tar.gz" "monticlass-${VERSION}-linux-${arch}"
+          done
+          (cd release && sha256sum ./*.tar.gz > SHA256SUMS)
+
+      - name: Generate release notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## MontiClass ManagementServer V${VERSION}"
+            echo
+            echo "由 GitHub Actions 自动构建：Go 后端（linux/amd64、linux/arm64）+ Vue 前端。"
+            echo
+            echo "### 下载"
+            echo "- \`monticlass-${VERSION}-linux-amd64.tar.gz\`"
+            echo "- \`monticlass-${VERSION}-linux-arm64.tar.gz\`"
+            echo "- \`SHA256SUMS\`"
+            echo
+            echo "### 本次提交"
+            if [ -n "${PREVIOUS:-}" ]; then
+              git log --pretty=format:'- %s (%h)' "${PREVIOUS}..HEAD" | head -80
+            else
+              git log --pretty=format:'- %s (%h)' -20
+            fi
+            echo
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Create tag
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$TAG"
+          git push origin "$TAG"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: V${{ steps.version.outputs.version }}
+          body_path: release-notes.md
+          files: |
+            release/*.tar.gz
+            release/SHA256SUMS
+          fail_on_unmatched_files: true
+          make_latest: true

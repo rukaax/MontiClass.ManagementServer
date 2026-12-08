@@ -1,0 +1,225 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "MontiClass API",
+    "version": "1.0.0",
+    "description": "智能教室环境监测与调节系统。除登录与公开配置外，所有接口需在 Authorization 头中携带 Bearer Token。"
+  },
+  "servers": [{ "url": "/" }],
+  "tags": [
+    { "name": "auth", "description": "登录与身份" },
+    { "name": "device", "description": "设备与实时数据" },
+    { "name": "actuator", "description": "执行器控制" },
+    { "name": "log", "description": "日志查询" },
+    { "name": "system", "description": "用户、阈值与设置" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "Report": {
+        "type": "object",
+        "properties": {
+          "device_id": { "type": "string" },
+          "ts": { "type": "string", "format": "date-time" },
+          "light1": { "type": "number", "nullable": true },
+          "light2": { "type": "number", "nullable": true },
+          "light1_adc": { "type": "integer", "nullable": true },
+          "light2_adc": { "type": "integer", "nullable": true },
+          "aqi": { "type": "integer", "nullable": true },
+          "temperature": { "type": "number", "nullable": true },
+          "humidity": { "type": "number", "nullable": true },
+          "pressure": { "type": "number", "nullable": true, "description": "大气压，单位 hPa" },
+          "presence": { "type": "boolean", "nullable": true },
+          "fan_rpm": { "type": "integer", "nullable": true }
+        }
+      },
+      "ActuatorCommand": {
+        "type": "object",
+        "description": "字段全部可选，只下发需要变更的部分。平台发布到 mc/{device}/cmd，设备执行完成后应向 mc/{device}/cmd_ack 回传 {\"id\":\"<指令ID>\",\"ok\":true}，后端据此把记录从 sent 更新为 acked/failed 并计算往返延迟。",
+        "properties": {
+          "led1": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "led2": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "led3": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "fan_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "servo_angle": { "type": "integer", "minimum": 0, "maximum": 180 },
+          "buzzer": { "type": "boolean" },
+          "thresholds": { "$ref": "#/components/schemas/DeviceThresholds" }
+        }
+      },
+      "DeviceThresholds": {
+        "type": "object",
+        "description": "ESP32 本地自动控制策略，写入设备 NVS。",
+        "required": ["outdoor", "hold", "aqi", "temperature", "humidity", "fan_timeout", "light_timeout", "start", "end"],
+        "properties": {
+          "outdoor": { "type": "number", "minimum": 0, "maximum": 100 },
+          "hold": { "type": "number", "minimum": 0, "maximum": 100 },
+          "aqi": { "type": "number", "minimum": 0, "maximum": 500 },
+          "temperature": { "type": "number", "minimum": 0, "maximum": 60 },
+          "humidity": { "type": "number", "minimum": 0, "maximum": 100 },
+          "fan_timeout": { "type": "integer", "minimum": 1, "maximum": 86400 },
+          "light_timeout": { "type": "integer", "minimum": 1, "maximum": 86400 },
+          "start": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+          "end": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["username", "password"],
+        "properties": {
+          "username": { "type": "string" },
+          "password": { "type": "string", "format": "password" }
+        }
+      },
+      "Envelope": {
+        "type": "object",
+        "properties": {
+          "code": { "type": "integer", "example": 0 },
+          "data": {},
+          "message": { "type": "string" }
+        }
+      }
+    }
+  },
+  "security": [{ "bearer": [] }],
+  "paths": {
+    "/api/auth/login": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "账号密码登录",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": { "200": { "description": "返回 token 与用户信息" } }
+      }
+    },
+    "/api/auth/me": {
+      "get": { "tags": ["auth"], "summary": "当前登录用户", "responses": { "200": { "description": "用户对象" } } }
+    },
+    "/api/auth/password": {
+      "put": {
+        "tags": ["auth"],
+        "summary": "修改自己的密码",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "properties": { "old_password": { "type": "string" }, "new_password": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": { "200": { "description": "ok" } }
+      }
+    },
+    "/api/auth/oidc/start": {
+      "get": { "tags": ["auth"], "summary": "跳转 OIDC 登录", "security": [], "responses": { "302": { "description": "重定向到 IdP" } } }
+    },
+    "/api/app/token": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "安卓 App 用内置密钥换取短期 JWT",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["key"], "properties": { "key": { "type": "string" } } } } }
+        },
+        "responses": {
+          "200": { "description": "返回 operator 角色的 token" },
+          "401": { "description": "密钥无效" }
+        }
+      }
+    },
+    "/api/public/config": {
+      "get": { "tags": ["system"], "summary": "公开配置（MQTT WebSocket 地址等）", "security": [], "responses": { "200": { "description": "mqtt_public 与 app_public" } } }
+    },
+    "/api/overview": {
+      "get": { "tags": ["device"], "summary": "总览统计", "responses": { "200": { "description": "设备数/在线数/今日上报/未处理报警" } } }
+    },
+    "/api/devices": {
+      "get": { "tags": ["device"], "summary": "设备列表（含最新数据与执行器状态）", "responses": { "200": { "description": "设备数组" } } },
+      "post": { "tags": ["device"], "summary": "新增设备（管理员）", "responses": { "200": { "description": "设备对象" } } }
+    },
+    "/api/devices/{id}": {
+      "get": { "tags": ["device"], "summary": "设备详情", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "设备详情" } } },
+      "put": { "tags": ["device"], "summary": "更新设备（管理员）", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "ok" } } },
+      "delete": { "tags": ["device"], "summary": "删除设备（管理员）", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "ok" } } }
+    },
+    "/api/devices/{id}/latest": {
+      "get": { "tags": ["device"], "summary": "最新一条数据", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Report", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Report" } } } } } }
+    },
+    "/api/devices/{id}/series": {
+      "get": {
+        "tags": ["device"],
+        "summary": "时间序列（30 天内走 Redis，更早走 PostgreSQL）",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "metric", "in": "query", "required": true, "schema": { "type": "string", "enum": ["light1", "light2", "light1_adc", "light2_adc", "aqi", "temperature", "humidity", "pressure", "presence", "fan_rpm"] } },
+          { "name": "from", "in": "query", "schema": { "type": "string" }, "description": "RFC3339 或毫秒时间戳" },
+          { "name": "to", "in": "query", "schema": { "type": "string" } },
+          { "name": "points", "in": "query", "schema": { "type": "integer", "default": 800 } }
+        ],
+        "responses": { "200": { "description": "{metric,from,to,source,points}" } }
+      }
+    },
+    "/api/devices/{id}/actuator": {
+      "get": { "tags": ["actuator"], "summary": "执行器当前状态", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "ActuatorState" } } },
+      "put": {
+        "tags": ["actuator"],
+        "summary": "下发执行器指令（admin/operator）",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActuatorCommand" } } } },
+        "responses": { "200": { "description": "指令 ID 与下发时间" } }
+      }
+    },
+    "/api/devices/{id}/thresholds": {
+      "put": {
+        "tags": ["actuator"],
+        "summary": "下发 ESP32 自动控制策略（admin/operator）",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DeviceThresholds" } } } },
+        "responses": { "200": { "description": "指令 ID 与下发时间" } }
+      }
+    },
+    "/api/devices/{id}/actuator/logs": {
+      "get": { "tags": ["actuator"], "summary": "执行器控制记录", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50 } }], "responses": { "200": { "description": "记录数组" } } }
+    },
+    "/api/reports": {
+      "get": {
+        "tags": ["device"],
+        "summary": "历史数据分页",
+        "parameters": [
+          { "name": "device", "in": "query", "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "schema": { "type": "string" } },
+          { "name": "to", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "{total,page,size,items}" } }
+      }
+    },
+    "/api/alarms": {
+      "get": { "tags": ["log"], "summary": "报警日志", "parameters": [{ "name": "device", "in": "query", "schema": { "type": "string" } }, { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } }], "responses": { "200": { "description": "报警数组" } } }
+    },
+    "/api/logs/operation": {
+      "get": { "tags": ["log"], "summary": "操作日志", "parameters": [{ "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } }], "responses": { "200": { "description": "日志数组" } } }
+    },
+    "/api/thresholds": {
+      "get": { "tags": ["system"], "summary": "阈值列表", "responses": { "200": { "description": "阈值数组" } } },
+      "put": { "tags": ["system"], "summary": "新增/更新阈值", "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "metric": { "type": "string" }, "min_value": { "type": "number" }, "max_value": { "type": "number" }, "duration_sec": { "type": "integer" }, "enabled": { "type": "boolean" } } } } } }, "responses": { "200": { "description": "ok" } } }
+    },
+    "/api/users": {
+      "get": { "tags": ["system"], "summary": "用户列表（管理员）", "responses": { "200": { "description": "用户数组" } } },
+      "post": { "tags": ["system"], "summary": "创建用户（管理员）", "responses": { "200": { "description": "创建成功返回 id" } } }
+    },
+    "/api/oidc": {
+      "get": { "tags": ["system"], "summary": "OIDC 配置（密钥不回显）", "responses": { "200": { "description": "配置对象" } } },
+      "put": { "tags": ["system"], "summary": "保存 OIDC 配置（管理员）", "responses": { "200": { "description": "ok" } } }
+    },
+    "/api/settings/{key}": {
+      "get": { "tags": ["system"], "summary": "读取配置项（管理员）", "parameters": [{ "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "JSON 值" } } },
+      "put": { "tags": ["system"], "summary": "写入配置项（管理员）", "parameters": [{ "name": "key", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "ok" } } }
+    }
+  }
+}
