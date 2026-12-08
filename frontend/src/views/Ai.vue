@@ -5,8 +5,8 @@
         <span class="dot" :class="aiStatus?.configured ? 'live' : ''"></span>
         {{ aiStatus?.configured ? aiStatus.model : '未配置模型' }}
       </span>
-      <mdui-button variant="outlined" @click="clearChat">
-        <i slot="icon" class="fa-solid fa-broom"></i>清空对话
+      <mdui-button variant="outlined" @click="newChat">
+        <i slot="icon" class="fa-solid fa-plus"></i>新对话
       </mdui-button>
     </PageHead>
 
@@ -22,16 +22,24 @@
     <div class="ai-layout">
       <div class="card ai-chat">
         <div ref="chatEl" class="ai-messages">
-          <div v-for="(m, i) in messages" :key="i" class="ai-msg" :class="m.role">
+          <div v-for="(m, i) in messages" :key="m.id || i" class="ai-msg" :class="m.role">
             <div class="ai-avatar">
               <i :class="['fa-solid', m.role === 'user' ? 'fa-user' : m.role === 'system' ? 'fa-circle-info' : 'fa-robot']"></i>
             </div>
-            <div class="ai-bubble">{{ m.content }}</div>
-          </div>
-          <div v-if="sending" class="ai-msg assistant">
-            <div class="ai-avatar"><i class="fa-solid fa-robot"></i></div>
-            <div class="ai-bubble ai-thinking">
-              <span></span><span></span><span></span>
+            <div class="ai-bubble">
+              <details v-if="m.reasoning" class="ai-reasoning">
+                <summary>
+                  <i class="fa-solid fa-brain"></i>
+                  思考过程
+                  <span v-if="m.streaming" class="ai-thinking-inline"><span></span><span></span><span></span></span>
+                </summary>
+                <div class="ai-reasoning-body">{{ m.reasoning }}</div>
+              </details>
+              <div v-if="m.content" class="ai-text">{{ m.content }}<span v-if="m.streaming" class="ai-caret"></span></div>
+              <div v-else-if="m.streaming" class="ai-thinking"><span></span><span></span><span></span></div>
+              <div v-if="m.proposals?.length" class="tiny muted" style="margin-top: 8px">
+                <i class="fa-solid fa-paperclip"></i> 此消息包含 {{ m.proposals.length }} 个配置提案
+              </div>
             </div>
           </div>
         </div>
@@ -61,6 +69,35 @@
 
       <aside class="ai-side">
         <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title"><i class="fa-solid fa-clock-rotate-left"></i>历史对话</div>
+              <div class="card-sub">{{ conversations.length }} 个会话</div>
+            </div>
+            <div class="spacer"></div>
+            <mdui-button-icon title="新对话" @click="newChat">
+              <i class="fa-solid fa-plus"></i>
+            </mdui-button-icon>
+          </div>
+          <div v-if="conversations.length" class="ai-history">
+            <button
+              v-for="c in conversations"
+              :key="c.id"
+              class="ai-history-item"
+              :class="{ active: c.id === conversationId }"
+              @click="openConversation(c.id)"
+            >
+              <div class="ai-history-title">{{ c.title || '未命名对话' }}</div>
+              <div class="ai-history-meta">{{ relTime(c.updated_at) }} · {{ c.message_count }} 条</div>
+              <span class="ai-history-del" title="删除" @click.stop="removeConversation(c.id)">
+                <i class="fa-solid fa-xmark"></i>
+              </span>
+            </button>
+          </div>
+          <div v-else class="tiny muted" style="padding: 8px 0">还没有历史记录，发一条消息就会自动保存。</div>
+        </div>
+
+        <div class="card section-gap">
           <div class="card-head">
             <div>
               <div class="card-title"><i class="fa-solid fa-microchip"></i>当前设备</div>
@@ -97,7 +134,7 @@
           <i class="fa-solid fa-shield-halved"></i>
           <span>
             AI 只负责读数和生成配置提案，不会直接操作设备。弹窗确认后，浏览器才会调用现有执行器/阈值接口。
-            只读账号只能查询。
+            只读账号只能查询。思考过程默认折叠，点击消息里的「思考过程」展开。
           </span>
         </div>
       </aside>
@@ -141,16 +178,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { snackbar } from 'mdui'
-import { api } from '../api'
+import { api, getToken } from '../api'
 import { useAuth } from '../stores/auth'
 import { useLive } from '../stores/live'
 import { fmtNum, relTime } from '../utils'
 import PageHead from '../components/PageHead.vue'
-
-interface AiMessage {
-  role: 'user' | 'assistant' | 'system'
-  content: string
-}
 
 interface AiProposal {
   id: string
@@ -161,23 +193,38 @@ interface AiProposal {
   payload: Record<string, unknown>
 }
 
+interface AiMessage {
+  id?: number
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  reasoning?: string
+  proposals?: AiProposal[]
+  streaming?: boolean
+}
+
 interface AiStatus {
   configured: boolean
   model: string
   base_url: string
 }
 
+interface Conversation {
+  id: number
+  title: string
+  created_at: string
+  updated_at: string
+  message_count: number
+}
+
 const auth = useAuth()
 const live = useLive()
 
+const greeting = '你好，我是 MontiClass 环境助手。可以帮你查看当前环境、分析历史曲线，也会生成灯光/风扇/舵机和自动控制阈值的配置。\n\n配置会先以弹窗给你确认，你点「确认下发」后才会真正执行。'
+
 const aiStatus = ref<AiStatus | null>(null)
-const messages = ref<AiMessage[]>([
-  {
-    role: 'assistant',
-    content:
-      '你好，我是 MontiClass 环境助手。可以帮你查看当前环境、分析历史曲线，也会生成灯光/风扇/舵机和自动控制阈值的配置。\n\n配置会先以弹窗给你确认，你点「确认下发」后才会真正执行。',
-  },
-])
+const conversations = ref<Conversation[]>([])
+const conversationId = ref<number | null>(null)
+const messages = ref<AiMessage[]>([{ role: 'assistant', content: greeting }])
 const input = ref('')
 const sending = ref(false)
 const applying = ref(false)
@@ -207,20 +254,98 @@ function userAskedSkip(text: string) {
   return /(不用|无需|不要|跳过).{0,8}(确认|弹窗)|直接(下发|执行|应用|改)/.test(text)
 }
 
-function clearChat() {
-  messages.value = [
-    {
-      role: 'assistant',
-      content: '对话已清空。可以继续问我环境数据，或者让我生成配置。',
-    },
-  ]
+function newChat() {
+  conversationId.value = null
   pending.value = []
+  messages.value = [{ role: 'assistant', content: greeting }]
+  input.value = ''
   scrollToBottom()
+}
+
+async function loadConversations() {
+  try {
+    conversations.value = await api.get<Conversation[]>('/api/ai/conversations')
+  } catch {
+    // 历史列表失败不阻塞聊天
+  }
+}
+
+async function openConversation(id: number) {
+  if (sending.value) return
+  try {
+    const r = await api.get<{ conversation: Conversation; messages: AiMessage[] }>(`/api/ai/conversations/${id}`)
+    conversationId.value = id
+    pending.value = []
+    messages.value = (r.messages || []).map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      reasoning: m.reasoning || '',
+      proposals: Array.isArray(m.proposals) ? m.proposals : [],
+    }))
+    if (!messages.value.length) {
+      messages.value = [{ role: 'assistant', content: greeting }]
+    }
+    scrollToBottom()
+  } catch (e: any) {
+    snackbar({ message: e?.message || '读取对话失败' })
+  }
+}
+
+async function removeConversation(id: number) {
+  if (!window.confirm('删除这个历史对话？')) return
+  try {
+    await api.del(`/api/ai/conversations/${id}`)
+    if (conversationId.value === id) newChat()
+    await loadConversations()
+    snackbar({ message: '对话已删除' })
+  } catch (e: any) {
+    snackbar({ message: e?.message || '删除失败' })
+  }
 }
 
 function ask(text: string) {
   input.value = text
   void send()
+}
+
+function parseSSEBlock(block: string): { event: string; data: any } | null {
+  let event = 'message'
+  const dataLines: string[] = []
+  for (const line of block.split(/\r?\n/)) {
+    if (line.startsWith('event:')) event = line.slice(6).trim()
+    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+  }
+  if (!dataLines.length) return null
+  const raw = dataLines.join('\n')
+  if (!raw) return null
+  try {
+    return { event, data: JSON.parse(raw) }
+  } catch {
+    return null
+  }
+}
+
+async function consumeSSE(res: Response, onEvent: (event: string, data: any) => void) {
+  if (!res.body) throw new Error('流式响应不可用')
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+    let index = buffer.indexOf('\n\n')
+    while (index >= 0) {
+      const block = buffer.slice(0, index)
+      buffer = buffer.slice(index + 2)
+      const parsed = parseSSEBlock(block)
+      if (parsed) onEvent(parsed.event, parsed.data)
+      index = buffer.indexOf('\n\n')
+    }
+  }
+  const tail = parseSSEBlock(buffer)
+  if (tail) onEvent(tail.event, tail.data)
 }
 
 async function send() {
@@ -230,20 +355,74 @@ async function send() {
   messages.value.push({ role: 'user', content: text })
   input.value = ''
   sending.value = true
+  const msgIndex = messages.value.length
+  messages.value.push({ role: 'assistant', content: '', reasoning: '', streaming: true })
+  const assistant = messages.value[msgIndex]
+  const streamProposals: AiProposal[] = []
+  let streamError = ''
   scrollToBottom()
+
   try {
-    const history = messages.value
-      .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .slice(-20)
-      .map((m) => ({ role: m.role, content: m.content }))
-    const r = await api.post<{ message: string; proposals: AiProposal[] }>('/api/ai/chat', {
-      messages: history,
-      device_id: live.current?.id || '',
+    const res = await fetch('/api/ai/chat/stream', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${getToken()}`,
+      },
+      body: JSON.stringify({
+        conversation_id: conversationId.value || 0,
+        message: text,
+        device_id: live.current?.id || '',
+      }),
     })
-    const content = r.message || '已处理。'
-    messages.value.push({ role: 'assistant', content })
-    if (r.proposals?.length) {
-      pending.value.push(...r.proposals)
+    if (!res.ok || !res.body) {
+      let message = `HTTP ${res.status}`
+      try {
+        const j = await res.json()
+        message = j?.message || message
+      } catch {
+        // ignore
+      }
+      throw new Error(message)
+    }
+
+    await consumeSSE(res, (event, data) => {
+      if (event === 'meta') {
+        conversationId.value = Number(data.conversation_id) || conversationId.value
+      } else if (event === 'reasoning') {
+        assistant.reasoning = (assistant.reasoning || '') + (data.delta || '')
+        scrollToBottom()
+      } else if (event === 'token') {
+        assistant.content += data.delta || ''
+        scrollToBottom()
+      } else if (event === 'tool') {
+        const label = data.status === 'error'
+          ? `[工具] ${data.name} 失败${data.message ? '：' + data.message : ''}`
+          : `[工具] ${data.name} ${data.status === 'running' ? '调用中…' : '完成'}`
+        assistant.reasoning = (assistant.reasoning || '') + `\n${label}`
+        scrollToBottom()
+      } else if (event === 'proposal') {
+        if (data.proposal) streamProposals.push(data.proposal)
+      } else if (event === 'error') {
+        streamError = data.message || 'AI 流式响应失败'
+      } else if (event === 'done') {
+        assistant.content = data.message || assistant.content
+        assistant.reasoning = data.reasoning || assistant.reasoning
+        if (Array.isArray(data.proposals) && data.proposals.length) {
+          streamProposals.length = 0
+          streamProposals.push(...data.proposals)
+        }
+        assistant.proposals = [...streamProposals]
+        assistant.streaming = false
+      }
+    })
+
+    assistant.streaming = false
+    if (streamError) throw new Error(streamError)
+    if (!assistant.content) assistant.content = '已处理。'
+    assistant.proposals = [...streamProposals]
+    if (streamProposals.length) {
+      pending.value.push(...streamProposals)
       if (!requireConfirm.value || skipOnce) {
         messages.value.push({
           role: 'system',
@@ -252,10 +431,18 @@ async function send() {
         await applyAll()
       }
     }
+    await loadConversations()
   } catch (e: any) {
-    messages.value.push({ role: 'system', content: e?.message || 'AI 对话失败' })
+    assistant.streaming = false
+    if (!assistant.content) {
+      messages.value.push({ role: 'system', content: e?.message || 'AI 对话失败' })
+      assistant.content = ''
+    } else {
+      messages.value.push({ role: 'system', content: `对话中断：${e?.message || '未知错误'}` })
+    }
   } finally {
     sending.value = false
+    assistant.streaming = false
     scrollToBottom()
   }
 }
@@ -267,8 +454,7 @@ async function applyProposal(p: AiProposal) {
   const path = p.kind === 'thresholds'
     ? `/api/devices/${deviceId}/thresholds`
     : `/api/devices/${deviceId}/actuator`
-  const r = await api.put<{ id: string }>(path, p.payload)
-  return r
+  return api.put<{ id: string }>(path, p.payload)
 }
 
 async function applyAll() {
@@ -320,6 +506,7 @@ onMounted(async () => {
   } catch {
     aiStatus.value = { configured: false, model: '', base_url: '' }
   }
+  await loadConversations()
   scrollToBottom()
 })
 </script>

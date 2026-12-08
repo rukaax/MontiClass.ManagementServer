@@ -2,7 +2,7 @@
 
 MontiClass 教室环境监测平台的管理服务端，Go 后端 + Vue 3 前端单仓管理。
 
-当前主分支 `master` 是 Go + Vue 版本；旧 Node + Vue 代码保留在
+当前主分支 `main` 是 Go + Vue 版本；旧 Node + Vue 代码保留在
 `monticlass.managementserver-v1` 分支（兼容别名 `monticlass.manageaerver-v1`）。
 
 ## 功能
@@ -85,7 +85,7 @@ AI 模型**不再通过环境变量配置**。部署后由管理员在 Web 页�
 
 ## 发布
 
-GitHub Actions 在每次 push 到 `master` 时自动：
+GitHub Actions 在每次 push 到 `main` 时自动：
 
 1. 构建前端
 2. 编译 linux/amd64 与 linux/arm64 后端

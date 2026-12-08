@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Report 一条环境采样。指针字段用于区分「没有数据」与「值为 0」。
 type Report struct {
@@ -153,4 +156,24 @@ type OIDCConfig struct {
 	ClientSecret string `json:"-"`
 	RedirectURL  string `json:"redirect_url"`
 	Scopes       string `json:"scopes"`
+}
+
+// AIConversation AI 对话会话。
+type AIConversation struct {
+	ID           int64     `json:"id"`
+	Title        string    `json:"title"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	MessageCount int       `json:"message_count"`
+}
+
+// AIChatMessage 一条持久化对话消息；proposals 保存 AI 生成的待确认配置。
+type AIChatMessage struct {
+	ID             int64           `json:"id"`
+	ConversationID int64           `json:"conversation_id"`
+	Role           string          `json:"role"`
+	Content        string          `json:"content"`
+	Reasoning      string          `json:"reasoning"`
+	Proposals      json.RawMessage `json:"proposals,omitempty"`
+	CreatedAt      time.Time       `json:"created_at"`
 }

@@ -1,9 +1,30 @@
 # Changelog
 
+## V2.1.0 — 2026-12-09
+
+### AI 对话
+
+- 新增 AI 对话历史持久化：`ai_conversations` / `ai_messages` 表
+- 对话按用户隔离，支持历史列表、打开旧对话、删除会话
+- AI 回复保存思考过程（`reasoning_content`）和配置提案
+- 新增 SSE 流式接口 `POST /api/ai/chat/stream`
+- 前端改为 fetch + ReadableStream 消费 SSE：
+  - 回复 token 实时显示
+  - 工具调用状态实时显示
+  - 模型思考过程折叠展示，点击「思考过程」展开
+  - 历史对话加载时保留思考过程和提案标记
+- 思考过程依赖模型返回 `reasoning_content`，建议使用 `deepseek-reasoner` 等模型
+- 数据库迁移：`backend/migrations/006_ai_chat.sql`
+
+### 仓库与 CI
+
+- 主分支调整为 `main`，自动发布工作流改为监听 `main`
+- 旧 Node + Vue 代码继续保留在 `monticlass.managementserver-v1`
+
 ## V2.0.0 — 2026-12-09
 
 首个 Go + Vue 单仓发布版本。旧的 Node + Vue 管理端已归档到
-`monticlass.managementserver-v1` 分支，主分支 `master` 切换为 Go + Vue。
+`monticlass.managementserver-v1` 分支，主分支 `main` 切换为 Go + Vue。
 
 ### 架构与仓库
 
@@ -60,5 +81,5 @@
 
 ### 已知事项
 
-- 仓库默认分支需要在 GitHub 设置中切换为 `master`（当前远端默认仍可能是 `main`）
+- 仓库主分支为 `main`
 - AI 功能需要在 Web 端配置模型后启用

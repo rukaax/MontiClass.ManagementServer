@@ -27,7 +27,8 @@
         </label>
         <label class="field-block">
           <span class="field-label">模型名称</span>
-          <input v-model="form.model" class="num-input" type="text" placeholder="deepseek-chat" :disabled="saving" />
+          <input v-model="form.model" class="num-input" type="text" placeholder="deepseek-reasoner" :disabled="saving" />
+          <span class="tiny muted">要显示「思考过程」，请使用 deepseek-reasoner 等返回 reasoning_content 的模型</span>
         </label>
         <label class="field-block">
           <span class="field-label">API Key</span>
@@ -85,7 +86,7 @@ async function load() {
   try {
     cfg.value = await api.get<AIConfig>('/api/ai/config')
     form.base_url = cfg.value.base_url || 'https://api.deepseek.com'
-    form.model = cfg.value.model || 'deepseek-chat'
+    form.model = cfg.value.model || 'deepseek-reasoner'
     form.api_key = ''
   } catch (e: any) {
     snackbar({ message: e?.message || '读取 AI 配置失败' })

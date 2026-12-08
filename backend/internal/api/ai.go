@@ -39,6 +39,7 @@ type aiToolCall struct {
 
 type aiAssistantReply struct {
 	Content   string
+	Reasoning string
 	ToolCalls []aiToolCall
 }
 

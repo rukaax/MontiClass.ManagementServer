@@ -91,3 +91,39 @@ func TestParseDeviceAIDecision(t *testing.T) {
 		t.Fatalf("unexpected: %#v %q", act, reason)
 	}
 }
+
+func TestCallAIStream(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher, _ := w.(http.Flusher)
+		for _, line := range []string{
+			`data: {"choices":[{"delta":{"reasoning_content":"先想一下"}}]}`,
+			`data: {"choices":[{"delta":{"content":"你好"}}]}`,
+			`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call1","type":"function","function":{"name":"get_current_environment","arguments":"{}"}}]}}]}`,
+			`data: [DONE]`,
+		} {
+			_, _ = w.Write([]byte(line + "\n\n"))
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+	}))
+	defer srv.Close()
+	s := &Server{}
+	var reasoning, content strings.Builder
+	reply, err := s.callAIStream(context.Background(), aiRuntimeConfig{
+		BaseURL: srv.URL, APIKey: "test-key", Model: "test-model", Timeout: 5 * time.Second,
+	}, []map[string]any{{"role": "user", "content": "hi"}}, nil, func(r, c string) {
+		reasoning.WriteString(r)
+		content.WriteString(c)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reasoning.String() != "先想一下" || content.String() != "你好" {
+		t.Fatalf("deltas: reasoning=%q content=%q", reasoning.String(), content.String())
+	}
+	if len(reply.ToolCalls) != 1 || reply.ToolCalls[0].Function.Name != "get_current_environment" {
+		t.Fatalf("unexpected tool calls: %#v", reply.ToolCalls)
+	}
+}

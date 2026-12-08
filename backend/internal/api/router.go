@@ -73,6 +73,10 @@ func (s *Server) Handler() http.Handler {
 
 		r.Get("/api/ai/status", s.handleAIStatus)
 		r.Post("/api/ai/chat", s.handleAIChat)
+		r.Post("/api/ai/chat/stream", s.handleAIChatStream)
+		r.Get("/api/ai/conversations", s.handleListAIConversations)
+		r.Get("/api/ai/conversations/{id}", s.handleGetAIConversation)
+		r.Delete("/api/ai/conversations/{id}", s.handleDeleteAIConversation)
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireWrite)
