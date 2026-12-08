@@ -97,9 +97,11 @@ jobs:
             cp "release/mc-migrate-linux-${arch}" "$pkg/mc-migrate"
             cp -r frontend/dist/. "$pkg/frontend/"
             cp -r docs/. "$pkg/docs/"
+            cp -r backend/migrations "$pkg/migrations"
             cp README.md CHANGELOG.md LICENSE "$pkg/"
             cp backend/.env.example "$pkg/.env.example"
-            chmod +x "$pkg/mc-server" "$pkg/mc-migrate"
+            printf '#!/bin/sh\ncd "$(dirname "$0")"\nSTATIC_DIR=./frontend exec ./mc-server\n' > "$pkg/start.sh"
+            chmod +x "$pkg/mc-server" "$pkg/mc-migrate" "$pkg/start.sh"
             tar -C release -czf "release/monticlass-${VERSION}-linux-${arch}.tar.gz" "monticlass-${VERSION}-linux-${arch}"
           done
           (cd release && sha256sum ./*.tar.gz > SHA256SUMS)

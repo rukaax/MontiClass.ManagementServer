@@ -3,7 +3,7 @@
 MontiClass 教室环境监测平台的管理服务端，Go 后端 + Vue 3 前端单仓管理。
 
 当前主分支 `main` 是 Go + Vue 版本；旧 Node + Vue 代码保留在
-`monticlass.managementserver-v1` 分支（兼容别名 `monticlass.manageaerver-v1`）。
+`Monticlass.Managementserver-V1` 分支。
 
 ## 功能
 
@@ -104,8 +104,7 @@ V2.0.0 → V2.1.0 → V2.2.0 ...
 
 旧 Node + Vue 管理端已归档到分支：
 
-- `monticlass.managementserver-v1`
-- `monticlass.manageaerver-v1`（同一提交的兼容分支名）
+- `Monticlass.Managementserver-V1`
 
 ## License
 

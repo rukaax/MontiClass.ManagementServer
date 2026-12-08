@@ -19,12 +19,12 @@
 ### 仓库与 CI
 
 - 主分支调整为 `main`，自动发布工作流改为监听 `main`
-- 旧 Node + Vue 代码继续保留在 `monticlass.managementserver-v1`
+- 旧 Node + Vue 代码继续保留在 `Monticlass.Managementserver-V1`
 
 ## V2.0.0 — 2026-12-09
 
 首个 Go + Vue 单仓发布版本。旧的 Node + Vue 管理端已归档到
-`monticlass.managementserver-v1` 分支，主分支 `main` 切换为 Go + Vue。
+`Monticlass.Managementserver-V1` 分支，主分支 `main` 切换为 Go + Vue。
 
 ### 架构与仓库
 
