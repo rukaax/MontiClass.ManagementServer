@@ -2194,3 +2194,110 @@ code.inline {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
+
+.ai-markdown {
+  white-space: normal;
+}
+
+.ai-markdown > :first-child {
+  margin-top: 0;
+}
+
+.ai-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.ai-markdown p {
+  margin: 0 0 0.7em;
+  line-height: 1.75;
+}
+
+.ai-markdown h1,
+.ai-markdown h2,
+.ai-markdown h3,
+.ai-markdown h4 {
+  margin: 0.9em 0 0.45em;
+  line-height: 1.35;
+  font-weight: 650;
+}
+
+.ai-markdown h1 { font-size: 17px; }
+.ai-markdown h2 { font-size: 15.5px; }
+.ai-markdown h3 { font-size: 14.5px; }
+.ai-markdown h4 { font-size: 13.8px; }
+
+.ai-markdown ul,
+.ai-markdown ol {
+  margin: 0.4em 0 0.75em;
+  padding-left: 1.35em;
+}
+
+.ai-markdown li {
+  margin: 0.2em 0;
+}
+
+.ai-markdown li > p {
+  margin: 0.15em 0;
+}
+
+.ai-markdown code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.9em;
+  padding: 0.12em 0.35em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.ai-markdown pre {
+  margin: 0.6em 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  background: color-mix(in srgb, var(--text) 6%, var(--surface-2));
+  border: 1px solid var(--outline);
+}
+
+.ai-markdown pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 12.3px;
+  line-height: 1.6;
+}
+
+.ai-markdown blockquote {
+  margin: 0.6em 0;
+  padding: 0.2em 0 0.2em 12px;
+  border-left: 3px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  color: var(--text-2);
+}
+
+.ai-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  font-size: 12.8px;
+}
+
+.ai-markdown th,
+.ai-markdown td {
+  border: 1px solid var(--outline);
+  padding: 5px 8px;
+  text-align: left;
+}
+
+.ai-markdown th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.ai-markdown a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ai-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--outline);
+  margin: 0.9em 0;
+}

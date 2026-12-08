@@ -35,7 +35,9 @@
                 </summary>
                 <div class="ai-reasoning-body">{{ m.reasoning }}</div>
               </details>
-              <div v-if="m.content" class="ai-text">{{ m.content }}<span v-if="m.streaming" class="ai-caret"></span></div>
+              <div v-if="m.content && m.role === 'assistant'" class="ai-text ai-markdown" v-html="renderMarkdown(m.content)"></div>
+              <div v-else-if="m.content" class="ai-text">{{ m.content }}</div>
+              <span v-if="m.streaming" class="ai-caret"></span>
               <div v-else-if="m.streaming" class="ai-thinking"><span></span><span></span><span></span></div>
               <div v-if="m.proposals?.length" class="tiny muted" style="margin-top: 8px">
                 <i class="fa-solid fa-paperclip"></i> 此消息包含 {{ m.proposals.length }} 个配置提案
@@ -177,6 +179,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
+import MarkdownIt from 'markdown-it'
 import { snackbar } from 'mdui'
 import { api, getToken } from '../api'
 import { useAuth } from '../stores/auth'
@@ -214,6 +217,24 @@ interface Conversation {
   created_at: string
   updated_at: string
   message_count: number
+}
+
+const md = new MarkdownIt({
+  html: false,
+  linkify: true,
+  breaks: true,
+  typographer: false,
+})
+const linkOpen = md.renderer.rules.link_open
+md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+  tokens[idx].attrSet('target', '_blank')
+  tokens[idx].attrSet('rel', 'noopener noreferrer')
+  if (linkOpen) return linkOpen(tokens, idx, options, env, self)
+  return self.renderToken(tokens, idx, options)
+}
+
+function renderMarkdown(text: string): string {
+  return md.render(text || '')
 }
 
 const auth = useAuth()
