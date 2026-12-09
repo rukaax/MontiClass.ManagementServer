@@ -333,6 +333,13 @@ function applyState(a: ActuatorState | null | undefined) {
   if (a.buzzer != null) buzzer.value = a.buzzer
 }
 
+function applyModeFromState(a: ActuatorState | null | undefined) {
+  if (!a) return
+  // AI 模式目前不在 ActuatorState 中回传；手动/自动可由 manual 判定。
+  mode.value = a.manual ? 'manual' : 'auto'
+  sentMode.value = mode.value
+}
+
 function toggleLed(which: 1 | 2 | 3, e: Event) {
   const on = !!(e.target as any).checked
   const cur = which === 1 ? led1 : which === 2 ? led2 : led3
@@ -357,7 +364,9 @@ async function syncFromDevice() {
   const id = live.current?.id
   if (!id) return
   try {
-    applyState(await api.get<ActuatorState>(`/api/devices/${id}/actuator`))
+    const s = await api.get<ActuatorState>(`/api/devices/${id}/actuator`)
+    applyState(s)
+    applyModeFromState(s)
     snackbar({ message: '已恢复为设备当前状态' })
   } catch {
     snackbar({ message: '读取失败' })
@@ -372,6 +381,7 @@ async function refreshState() {
     const s = await api.get<ActuatorState>(`/api/devices/${id}/actuator`)
     if (live.current) live.current.actuator = s
     applyState(s)
+    applyModeFromState(s)
     snackbar({ message: '已同步设备状态' })
   } catch {
     snackbar({ message: '设备暂未上报状态' })
@@ -425,6 +435,7 @@ watch(
     const id = live.current?.id || ''
     if (hydratedFor.value !== id) {
       applyState(a)
+      applyModeFromState(a)
       hydratedFor.value = id
       return
     }
@@ -440,6 +451,7 @@ watch(
     hydratedFor.value = ''
     if (act.value && id) {
       applyState(act.value)
+      applyModeFromState(act.value)
       hydratedFor.value = id
     }
   },
@@ -449,6 +461,7 @@ onMounted(async () => {
   await live.init()
   if (act.value) {
     applyState(act.value)
+    applyModeFromState(act.value)
     hydratedFor.value = live.current?.id || ''
   }
 })
