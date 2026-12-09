@@ -63,6 +63,7 @@ type ActuatorCommand struct {
 	FanPercent *int              `json:"fan_percent,omitempty"`
 	ServoAngle *int              `json:"servo_angle,omitempty"`
 	Buzzer     *bool             `json:"buzzer,omitempty"`
+	Mode       string            `json:"mode,omitempty"`
 	Thresholds *DeviceThresholds `json:"thresholds,omitempty"`
 }
 

@@ -45,6 +45,7 @@
           "fan_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
           "servo_angle": { "type": "integer", "minimum": 0, "maximum": 180 },
           "buzzer": { "type": "boolean" },
+          "mode": { "type": "string", "enum": ["auto", "manual", "ai", "servo_auto", "servo_manual", "fan_auto", "fan_manual", "lighting_auto", "lighting_manual"] },
           "thresholds": { "$ref": "#/components/schemas/DeviceThresholds" }
         }
       },

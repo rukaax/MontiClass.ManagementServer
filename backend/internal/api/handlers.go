@@ -180,6 +180,26 @@ func (s *Server) handlePutActuator(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "舵机角度必须在 0-180")
 		return
 	}
+	hasActuator := cmd.LED1 != nil || cmd.LED2 != nil || cmd.LED3 != nil ||
+		cmd.FanPercent != nil || cmd.ServoAngle != nil || cmd.Buzzer != nil
+	validModes := map[string]bool{
+		"": true, "auto": true, "manual": true, "ai": true,
+		"servo_auto": true, "servo_manual": true,
+		"fan_auto": true, "fan_manual": true,
+		"lighting_auto": true, "lighting_manual": true,
+	}
+	if !validModes[cmd.Mode] {
+		fail(w, http.StatusBadRequest, "未知的控制模式")
+		return
+	}
+	if !hasActuator && cmd.Mode == "" {
+		fail(w, http.StatusBadRequest, "没有可下发的执行器参数")
+		return
+	}
+	// 只要携带执行器数值，云端配置就强制进入手动模式；模式指令本身可以单独下发。
+	if hasActuator && cmd.Mode == "" {
+		cmd.Mode = "manual"
+	}
 
 	cmd.ID = strconv.FormatInt(time.Now().UnixNano(), 36)
 	cmd.TS = time.Now()
@@ -202,11 +222,13 @@ func (s *Server) handlePutActuator(w http.ResponseWriter, r *http.Request) {
 		DeviceID: id, Source: "web", Operator: operator, Command: asMap,
 		Result: "sent", CommandID: cmd.ID,
 	})
-	// 立即落预期状态，UI 不等设备回报就有反馈
-	_ = s.st.UpsertActuator(r.Context(), model.ActuatorState{
-		DeviceID: id, TS: cmd.TS, LED1: cmd.LED1, LED2: cmd.LED2, LED3: cmd.LED3,
-		FanPercent: cmd.FanPercent, ServoAngle: cmd.ServoAngle, Buzzer: cmd.Buzzer,
-	})
+	// 立即落预期状态，UI 不等设备回报就有反馈；纯模式指令不覆盖执行器数值。
+	if hasActuator {
+		_ = s.st.UpsertActuator(r.Context(), model.ActuatorState{
+			DeviceID: id, TS: cmd.TS, LED1: cmd.LED1, LED2: cmd.LED2, LED3: cmd.LED3,
+			FanPercent: cmd.FanPercent, ServoAngle: cmd.ServoAngle, Buzzer: cmd.Buzzer,
+		})
+	}
 	s.st.InsertOperationLog(r.Context(), model.OperationLog{
 		Username: operator, Action: "actuator.command", Target: id, Detail: asMap, IP: clientIP(r),
 	})

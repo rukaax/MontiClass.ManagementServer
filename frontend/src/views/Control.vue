@@ -29,6 +29,26 @@
             <span v-else class="badge ok">与设备一致</span>
           </div>
 
+          <div class="mode-row" style="padding: 4px 0 12px; border-bottom: 1px solid var(--outline); margin-bottom: 6px">
+            <div class="a-head" style="align-items: center; gap: 12px">
+              <div>
+                <div class="a-name">控制模式</div>
+                <div class="a-desc">自动 / 手动 / AI 决策；下发执行器数值会自动切到手动</div>
+              </div>
+              <div class="spacer"></div>
+              <div class="segmented">
+                <button type="button" :class="{ active: mode === 'auto' }" :disabled="!auth.canWrite" @click="mode = 'auto'">自动控制</button>
+                <button type="button" :class="{ active: mode === 'manual' }" :disabled="!auth.canWrite" @click="mode = 'manual'">手动控制</button>
+                <button type="button" :class="{ active: mode === 'ai' }" :disabled="!auth.canWrite" @click="mode = 'ai'">AI 决策</button>
+              </div>
+            </div>
+          </div>
+          <div v-if="mode !== 'manual'" class="hint" style="margin: 8px 0 14px">
+            <i class="fa-solid" :class="mode === 'auto' ? 'fa-robot' : 'fa-brain'"></i>
+            <span v-if="mode === 'auto'">当前将下发「自动控制」模式，设备按本地阈值策略运行，执行器滑块不会下发。</span>
+            <span v-else>当前将下发「AI 决策」模式，设备按已配置的 AI 决策间隔运行；执行器滑块不会下发。</span>
+          </div>
+
           <div class="actuator">
             <div class="a-icon" :class="{ on: led1 > 0 }"><i class="fa-solid fa-lightbulb"></i></div>
             <div class="a-body">
@@ -36,11 +56,11 @@
                 <span class="a-name">主灯 LED 1</span>
                 <span class="badge" :class="led1 > 0 ? 'ok' : 'muted'">{{ led1 > 0 ? led1 + '%' : '关闭' }}</span>
                 <span class="a-extra">
-                  <mdui-switch :checked="led1 > 0" :disabled="!auth.canWrite" @change="toggleLed(1, $event)"></mdui-switch>
+                  <mdui-switch :checked="led1 > 0" :disabled="!auth.canWrite || !manualMode" @change="toggleLed(1, $event)"></mdui-switch>
                 </span>
               </div>
               <div class="a-desc">教室主照明，支持 0–100% 无级调光</div>
-              <SliderRow v-model="led1" label="亮度" unit="%" :disabled="!auth.canWrite" />
+              <SliderRow v-model="led1" label="亮度" unit="%" :disabled="!auth.canWrite || !manualMode" />
             </div>
           </div>
 
@@ -51,11 +71,11 @@
                 <span class="a-name">辅灯 LED 2</span>
                 <span class="badge" :class="led2 > 0 ? 'ok' : 'muted'">{{ led2 > 0 ? led2 + '%' : '关闭' }}</span>
                 <span class="a-extra">
-                  <mdui-switch :checked="led2 > 0" :disabled="!auth.canWrite" @change="toggleLed(2, $event)"></mdui-switch>
+                  <mdui-switch :checked="led2 > 0" :disabled="!auth.canWrite || !manualMode" @change="toggleLed(2, $event)"></mdui-switch>
                 </span>
               </div>
               <div class="a-desc">黑板 / 讲台补光，可单独调节</div>
-              <SliderRow v-model="led2" label="亮度" unit="%" :disabled="!auth.canWrite" />
+              <SliderRow v-model="led2" label="亮度" unit="%" :disabled="!auth.canWrite || !manualMode" />
             </div>
           </div>
 
@@ -66,11 +86,11 @@
                 <span class="a-name">氛围灯 LED 3</span>
                 <span class="badge" :class="led3 > 0 ? 'ok' : 'muted'">{{ led3 > 0 ? led3 + '%' : '关闭' }}</span>
                 <span class="a-extra">
-                  <mdui-switch :checked="led3 > 0" :disabled="!auth.canWrite" @change="toggleLed(3, $event)"></mdui-switch>
+                  <mdui-switch :checked="led3 > 0" :disabled="!auth.canWrite || !manualMode" @change="toggleLed(3, $event)"></mdui-switch>
                 </span>
               </div>
               <div class="a-desc">演示 / 活动场景的氛围照明</div>
-              <SliderRow v-model="led3" label="亮度" unit="%" :disabled="!auth.canWrite" />
+              <SliderRow v-model="led3" label="亮度" unit="%" :disabled="!auth.canWrite || !manualMode" />
             </div>
           </div>
 
@@ -81,11 +101,11 @@
                 <span class="a-name">通风风扇</span>
                 <span class="badge" :class="fan > 0 ? 'ok' : 'muted'">{{ fan > 0 ? fan + '%' : '关闭' }}</span>
                 <span class="a-extra">
-                  <mdui-switch :checked="fan > 0" :disabled="!auth.canWrite" @change="toggleFan($event)"></mdui-switch>
+                  <mdui-switch :checked="fan > 0" :disabled="!auth.canWrite || !manualMode" @change="toggleFan($event)"></mdui-switch>
                 </span>
               </div>
               <div class="a-desc">降温换气，实测转速 {{ act?.fan_rpm ?? '--' }} rpm</div>
-              <SliderRow v-model="fan" label="转速" unit="%" :disabled="!auth.canWrite" />
+              <SliderRow v-model="fan" label="转速" unit="%" :disabled="!auth.canWrite || !manualMode" />
             </div>
           </div>
 
@@ -97,7 +117,7 @@
                 <span class="badge info">{{ servo }}°</span>
               </div>
               <div class="a-desc">0–180 度，可用于窗帘或导流片</div>
-              <SliderRow v-model="servo" label="角度" unit="°" :max="180" :disabled="!auth.canWrite" />
+              <SliderRow v-model="servo" label="角度" unit="°" :max="180" :disabled="!auth.canWrite || !manualMode" />
             </div>
           </div>
 
@@ -108,7 +128,7 @@
                 <span class="a-name">蜂鸣器</span>
                 <span class="badge" :class="buzzer ? 'danger' : 'muted'">{{ buzzer ? '启用' : '关闭' }}</span>
                 <span class="a-extra">
-                  <mdui-switch :checked="buzzer" :disabled="!auth.canWrite" @change="buzzer = !!($event.target as any).checked"></mdui-switch>
+                  <mdui-switch :checked="buzzer" :disabled="!auth.canWrite || !manualMode" @change="buzzer = !!($event.target as any).checked"></mdui-switch>
                 </span>
               </div>
               <div class="a-desc">启用后本地报警提示音生效，考试期间请保持关闭</div>
@@ -117,12 +137,12 @@
 
           <div class="mdui-btn-row" style="margin-top: 18px">
             <div class="segmented">
-              <button @click="setLights(100)">全亮</button>
-              <button @click="setLights(50)">半亮</button>
-              <button @click="setLights(0)">全关</button>
+              <button :disabled="!auth.canWrite || !manualMode" @click="setLights(100)">全亮</button>
+              <button :disabled="!auth.canWrite || !manualMode" @click="setLights(50)">半亮</button>
+              <button :disabled="!auth.canWrite || !manualMode" @click="setLights(0)">全关</button>
             </div>
-            <button class="text-btn" @click="fan = 100"><i class="fa-solid fa-gauge-high"></i>最大风量</button>
-            <button class="text-btn" @click="fan = 0"><i class="fa-solid fa-power-off"></i>停止</button>
+            <button class="text-btn" :disabled="!auth.canWrite || !manualMode" @click="fan = 100"><i class="fa-solid fa-gauge-high"></i>最大风量</button>
+            <button class="text-btn" :disabled="!auth.canWrite || !manualMode" @click="fan = 0"><i class="fa-solid fa-power-off"></i>停止</button>
           </div>
 
           <div class="card-foot">
@@ -208,7 +228,7 @@
     <mdui-dialog :open="confirmOpen" @closed="confirmOpen = false">
       <span slot="headline">确认下发</span>
       <div slot="description">
-        将向 <b>{{ live.current?.id }}</b> 下发以上参数，设备会立即执行。学生正在上课时请谨慎调节亮度与蜂鸣器。
+        将向 <b>{{ live.current?.id }}</b> 下发「{{ modeLabel }}」配置，设备会立即执行。学生正在上课时请谨慎调节亮度与蜂鸣器。
       </div>
       <mdui-button slot="action" variant="text" @click="confirmOpen = false">取消</mdui-button>
       <mdui-button slot="action" variant="filled" :loading="sending" @click="send">确认下发</mdui-button>
@@ -235,6 +255,8 @@ const led3 = ref(30)
 const fan = ref(0)
 const servo = ref(90)
 const buzzer = ref(false)
+const mode = ref<'auto' | 'manual' | 'ai'>('manual')
+const sentMode = ref<'auto' | 'manual' | 'ai'>('manual')
 const confirmOpen = ref(false)
 const sending = ref(false)
 const refreshing = ref(false)
@@ -248,21 +270,28 @@ interface AckState {
 const lastAck = ref<AckState | null>(null)
 
 const act = computed(() => live.current?.actuator || null)
+const manualMode = computed(() => mode.value === 'manual')
+const modeLabel = computed(() => (mode.value === 'auto' ? '自动控制' : mode.value === 'ai' ? 'AI 决策' : '手动控制'))
 
 const subtitle = computed(() => {
   if (!live.current) return '请选择设备'
   return `${live.current.name || live.current.id} · 主题 mc/${live.current.id}/cmd`
 })
 
-const payload = computed(() => ({
-  led1: led1.value, led2: led2.value, led3: led3.value,
-  fan_percent: fan.value, servo_angle: servo.value, buzzer: buzzer.value,
-}))
+const payload = computed(() => {
+  if (mode.value === 'auto' || mode.value === 'ai') return { mode: mode.value }
+  return {
+    mode: 'manual',
+    led1: led1.value, led2: led2.value, led3: led3.value,
+    fan_percent: fan.value, servo_angle: servo.value, buzzer: buzzer.value,
+  }
+})
 
 const dirty = computed(() => {
   const a = act.value
   if (!a) return true
   return (
+    mode.value !== sentMode.value ||
     (a.led1 ?? -1) !== led1.value ||
     (a.led2 ?? -1) !== led2.value ||
     (a.led3 ?? -1) !== led3.value ||
@@ -357,6 +386,7 @@ async function send() {
   sending.value = true
   try {
     const r = await api.put<{ id: string }>(`/api/devices/${id}/actuator`, payload.value)
+    sentMode.value = mode.value
     confirmOpen.value = false
     snackbar({ message: '指令已下发，等待设备回执' })
     lastAck.value = { id: r.id, result: 'sent' }
