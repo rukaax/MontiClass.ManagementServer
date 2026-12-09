@@ -335,8 +335,7 @@ function applyState(a: ActuatorState | null | undefined) {
 
 function applyModeFromState(a: ActuatorState | null | undefined) {
   if (!a) return
-  // AI 模式目前不在 ActuatorState 中回传；手动/自动可由 manual 判定。
-  mode.value = a.manual ? 'manual' : 'auto'
+  mode.value = a.ai_decision ? 'ai' : a.manual ? 'manual' : 'auto'
   sentMode.value = mode.value
 }
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## V2.6.0 — 2026-12-10
+
+### 模式状态反馈
+
+- `actuator_states` 增加 `ai_decision` 字段（迁移 `007_actuator_ai_state.sql`）
+- ESP32 执行器状态上报包含 `ai_decision`
+- 云端下发配置页首次加载/同步时按设备实际状态回填自动/手动/AI 模式
+- 云端 AI 模式状态下，设备本地页面与云端状态保持一致
+- 修复 AI HTTPS 请求占用 HTTP 服务 socket 导致的本地 WebUI 连接重置
+- 提高 LWIP socket 上限并限制 HTTP 服务并发连接
+
 ## V2.4.0 — 2026-12-10
 
 ### 控制模式

@@ -50,6 +50,7 @@ type ActuatorState struct {
 	ServoAngle *int      `json:"servo_angle"`
 	Buzzer     *bool     `json:"buzzer"`
 	Manual     bool      `json:"manual"`
+	AIDecision bool      `json:"ai_decision"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 

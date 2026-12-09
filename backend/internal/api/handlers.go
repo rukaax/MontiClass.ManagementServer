@@ -227,6 +227,7 @@ func (s *Server) handlePutActuator(w http.ResponseWriter, r *http.Request) {
 		_ = s.st.UpsertActuator(r.Context(), model.ActuatorState{
 			DeviceID: id, TS: cmd.TS, LED1: cmd.LED1, LED2: cmd.LED2, LED3: cmd.LED3,
 			FanPercent: cmd.FanPercent, ServoAngle: cmd.ServoAngle, Buzzer: cmd.Buzzer,
+			AIDecision: false,
 		})
 	}
 	s.st.InsertOperationLog(r.Context(), model.OperationLog{

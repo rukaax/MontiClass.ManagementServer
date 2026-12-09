@@ -103,6 +103,7 @@ export interface ActuatorState {
   servo_angle: number | null
   buzzer: boolean | null
   manual: boolean
+  ai_decision?: boolean
   updated_at: string
 }
 

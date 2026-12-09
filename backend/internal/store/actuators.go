@@ -8,13 +8,13 @@ import (
 )
 
 const actuatorCols = `device_id, ts, led1, led2, led3, fan_percent, fan_rpm, servo_angle,
-                      buzzer, manual, updated_at`
+                      buzzer, manual, ai_decision, updated_at`
 
 func (s *Store) GetActuator(ctx context.Context, device string) (*model.ActuatorState, error) {
 	var a model.ActuatorState
 	err := s.PG.QueryRow(ctx, `SELECT `+actuatorCols+` FROM actuator_states WHERE device_id = $1`, device).
 		Scan(&a.DeviceID, &a.TS, &a.LED1, &a.LED2, &a.LED3, &a.FanPercent, &a.FanRPM,
-			&a.ServoAngle, &a.Buzzer, &a.Manual, &a.UpdatedAt)
+			&a.ServoAngle, &a.Buzzer, &a.Manual, &a.AIDecision, &a.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -26,8 +26,9 @@ func (s *Store) GetActuator(ctx context.Context, device string) (*model.Actuator
 func (s *Store) UpsertActuator(ctx context.Context, a model.ActuatorState) error {
 	_, err := s.PG.Exec(ctx, `
 	  INSERT INTO actuator_states
-	    (device_id, ts, led1, led2, led3, fan_percent, fan_rpm, servo_angle, buzzer, manual, updated_at)
-	  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now())
+	    (device_id, ts, led1, led2, led3, fan_percent, fan_rpm, servo_angle, buzzer, manual,
+	     ai_decision, updated_at)
+	  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now())
 	  ON CONFLICT (device_id) DO UPDATE SET
 	    ts = EXCLUDED.ts,
 	    led1 = COALESCE(EXCLUDED.led1, actuator_states.led1),
@@ -38,9 +39,10 @@ func (s *Store) UpsertActuator(ctx context.Context, a model.ActuatorState) error
 	    servo_angle = COALESCE(EXCLUDED.servo_angle, actuator_states.servo_angle),
 	    buzzer = COALESCE(EXCLUDED.buzzer, actuator_states.buzzer),
 	    manual = EXCLUDED.manual,
+	    ai_decision = EXCLUDED.ai_decision,
 	    updated_at = now()`,
 		a.DeviceID, a.TS, a.LED1, a.LED2, a.LED3, a.FanPercent, a.FanRPM,
-		a.ServoAngle, a.Buzzer, a.Manual)
+		a.ServoAngle, a.Buzzer, a.Manual, a.AIDecision)
 	return err
 }
 
